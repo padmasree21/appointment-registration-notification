@@ -3,9 +3,13 @@
 A small clinic queue system with two interfaces:
 
 - **Registration / Doctor desk** (`/`): register a patient (name + mobile), get an appointment number, see all appointments, call a patient, and change the status (Waiting → Called → Completed).
-- **Display screen** (`/display`): shows the patient being called (number + name + status), updates instantly when the doctor calls someone, and plays a chime plus a spoken announcement.
+- **Display screen** (`/display`): shows the patient being called (number + name + status), updates instantly when the doctor calls someone, plays a chime plus a spoken announcement, and shows an **estimated waiting time** for the people next in line.
 
-The backend is Node.js. Data is stored in a JSON file. The CRUD API is **generated from a JSON spec by KeshavSoft's `json-api-builder-create-endpoints`**, and the UI is **rendered from JSON specs by KeshavSoft's `@keshavsoft/json-to-dom`**.
+The backend is Node.js. Data is stored in a JSON file. Three KeshavSoft libraries do the heavy lifting, each driven by JSON:
+
+- the **CRUD API is generated** from `input/api.json` by `json-api-builder-create-endpoints`
+- the **UI is rendered** from JSON specs by `@keshavsoft/json-to-dom`
+- the **user events are wired** from `*.bindings.json` files by `dom-primitive-bindings`
 
 | Registration / Doctor desk | Display screen |
 |---|---|
@@ -34,7 +38,7 @@ On the display, click **Enable sound** once. Browsers block audio until the user
 Other commands:
 
 ```bash
-npm test                              # 13 tests: queue rules + full API flow against the JSON file
+npm test                              # 15 tests: queue rules + full API flow against the JSON file
 npm run generate                      # regenerate the CRUD API from input/api.json (keeps saved data)
 node scripts/generate-api.js --reset-data   # regenerate and clear all appointments
 PORT=4000 npm start                   # run on another port
@@ -48,10 +52,13 @@ PORT=4000 npm start                   # run on another port
 |---|---|---|
 | [`json-api-builder-create-endpoints`](https://github.com/keshavsoft/json-api-builder-create-endpoints) (npm) | **CRUD on the JSON file.** Reads `input/api.json` and generates the Hono routes plus one handler per operation (list, create, read, update, delete) that read and write `data/appointments.json`. | `scripts/generate-api.js` → `generated/api/v1/appointments/` |
 | [`@keshavsoft/json-to-dom`](https://github.com/keshavsoft/json-to-dom) (npm) | **UI rendering.** The registration form, appointment table, status chips, "Now serving" card and the whole display screen are JSON specs that `jsonToDom()` turns into DOM. | `public/js/*.js` |
+| [`dom-primitive-bindings`](https://github.com/keshavsoft/dom-primitive-bindings) (npm) | **Event wiring.** `desk.bindings.json` and `display.bindings.json` list `{ event, selector, action }`; the library attaches one listener per event type to the page and calls the named action with the matched element. No `addEventListener` calls for UI events in my code. I use its **v7** API (`src/v7`), the "3-file standard" in its README, because the current default v9 no longer takes a `selector`. | `public/js/*.bindings.json`, `bindFromJson()` in `shared.js` |
 | [`@keshavsoft/json-to-tag`](https://github.com/keshavsoft/json-to-tag), [`spec-to-dom`](https://github.com/keshavsoft/spec-to-dom), [`json-traversal`](https://www.npmjs.com/package/json-traversal) | Pulled in by `json-to-dom`: they build the elements and mount them into a container by id. | loaded in the browser through an import map |
 | [`json-api-builder-orchestrator`](https://github.com/keshavsoft/json-api-builder-orchestrator) (repo) | Studied for the `api.json` format (its `samples/input/api.json`) and the stage order. Not used directly; see [Debugging notes](#debugging-notes). | - |
 
-Repositories I looked through: `JsonApi`, `json-api-builder-orchestrator`, `json-api-builder-create-endpoints`, `json-api-builder-create-app`, `json-api-builder-insert-content`, `json-api-builder-alter-content`, `json-to-dom`, `json-to-tag`, `spec-to-dom`. I deliberately did **not** use `appointment-notifier-v1`, because the rules say not to use a ready-made appointment application.
+I also tried [`json-renderers-build-table`](https://github.com/keshavsoft/json-renderers-build-table) for the appointments table. It renders plain text cells from `columns` + `data`, but each row here needs a status dropdown and action buttons. Bending it to do that would have made the code harder to follow, so the table stays a `json-to-dom` spec.
+
+Repositories I looked through: `JsonApi`, `json-renderers-build-table`, `dom-primitive-bindings`, `json-api-builder-orchestrator`, `json-api-builder-create-endpoints`, `json-api-builder-create-app`, `json-api-builder-insert-content`, `json-api-builder-alter-content`, `json-to-dom`, `json-to-tag`, `spec-to-dom`. I deliberately did **not** use `appointment-notifier-v1`, because the rules say not to use a ready-made appointment application.
 
 ### Additional dependencies (and why)
 
@@ -91,6 +98,11 @@ No frontend framework or CSS framework is used: plain HTML, CSS and ES modules.
 3. The server sends `{ type: "called" }` to every open WebSocket.
 4. Every display re-fetches `/api/v1/queue/display`. When it sees a *new* call (a different `id` + `calledAt`), it flashes, plays a chime and announces the number and name.
 
+**How the waiting time is estimated** (`waitEstimates()` in `server/queue.js`):
+- The typical consultation length is the **median** of the last 10 finished consultations (called → completed). The median is used so one very long visit doesn't throw off everyone's estimate. Until any consultation has finished, it uses **8 minutes**, which is an assumption, not measured data.
+- A waiting patient's estimate = (people ahead of them, counting the patient with the doctor now) × typical length.
+- It is computed on every request and never stored, because it changes every time the queue moves.
+
 **Design decisions:**
 - **The generated CRUD is the only code that touches `appointments.json`.** My server code adds the business rules (numbering, "only one patient called at a time", validation) on top of it, by calling the generated routes in-process with `app.request()`.
 - **Numbers are issued on the server**, never in the browser, as `A-001`, `A-002`, … and restart each day. A small `counters.json` remembers the last number issued today, so a number is never reused, even if the newest appointment is deleted.
@@ -116,7 +128,9 @@ server/
 public/
   index.html, js/desk.js    Registration / Doctor interface
   display.html, js/display.js  Display interface (sound, announcement, flash)
-  js/shared.js              json-to-dom render helper, fetch helper, WebSocket reconnect
+  js/desk.bindings.json     which event + selector runs which action (dom-primitive-bindings)
+  js/display.bindings.json
+  js/shared.js              json-to-dom render helper, bindings loader, fetch helper, WebSocket reconnect
   css/app.css
 tests/                      node:test: queue.test.js (rules), api.test.js (full HTTP flow + JSON file)
 ```
@@ -129,10 +143,10 @@ tests/                      node:test: queue.test.js (rules), api.test.js (full 
 | GET | `/api/v1/appointments/:id` | generated | one appointment |
 | PUT | `/api/v1/appointments/:id` | generated (+ guard) | update, e.g. `{ "status": "Completed" }`. Only `Waiting` / `Completed`; calling uses the queue route |
 | DELETE | `/api/v1/appointments/:id` | generated | delete |
-| POST | `/api/v1/queue/register` | custom | `{ name, mobile }` → validates, assigns the number, creates through the generated POST |
+| POST | `/api/v1/queue/register` | custom | `{ name, mobile }` → validates, assigns the number, creates through the generated POST; the response also has `ahead` and `estimatedWaitMinutes` |
 | POST | `/api/v1/queue/:id/call` | custom | call / recall a patient |
 | POST | `/api/v1/queue/call-next` | custom | call the earliest waiting patient |
-| GET | `/api/v1/queue/display` | custom | `{ current, upNext, recent, counts, screens }` for the display |
+| GET | `/api/v1/queue/display` | custom | `{ current, upNext, recent, counts, estimates, avgConsultMinutes, screens }` for the display and the desk |
 | WS | `/ws` | custom | push events: `hello`, `registered`, `called`, `changed` |
 
 Appointment record saved in `generated/data/appointments.json`:
@@ -170,6 +184,7 @@ Validation: the name must be 2–60 letters (spaces, `.`, `'`, `-` allowed). The
 - [x] Show the currently called appointment: patient name and appointment number
 - [x] Update immediately when the doctor calls someone
 - [x] Show the latest status, plus "Up next" and "Recently completed"
+- [x] Estimated waiting time for each waiting patient (also on the registration ticket and in the desk list)
 - [x] Notification sound when a new appointment is called (bonus)
 
 **Optional bonus features**
@@ -193,7 +208,7 @@ Validation: the name must be 2–60 letters (spaces, `.`, `'`, `-` allowed). The
 npm test
 ```
 
-- `tests/queue.test.js`: numbering (daily restart, no reuse after delete), validation, current/next/display state.
+- `tests/queue.test.js`: numbering (daily restart, no reuse after delete), validation, current/next/display state, typical consultation length (median, default, ignoring 0-minute visits) and wait estimates.
 - `tests/api.test.js`: runs the real app in-process against the real JSON file (backed up and restored). It covers registering, rejecting invalid input, 3 simultaneous registrations getting unique numbers, call / call-next (only one patient called at a time), status updates through the generated route (invalid status → 422), delete + 404, and that a deleted number is not reused.
 
 I also tested by hand in Chrome: the desk and two display windows at once, refreshing the display, restarting the server while pages were open (they reconnect and reload), and a 390 px mobile width.
