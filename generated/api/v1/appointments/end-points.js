@@ -1,0 +1,13 @@
+import {Hono} from "hono";
+import listHandler from "./handlers/list.js";
+import createHandler from "./handlers/create.js";
+import readHandler from "./handlers/read.js";
+import updateHandler from "./handlers/update.js";
+import deleteHandler from "./handlers/delete.js";
+const routes = new Hono();
+routes.get("/", listHandler);
+routes.post("/", createHandler);
+routes.get("/:id", readHandler);
+routes.put("/:id", updateHandler);
+routes.delete("/:id", deleteHandler);
+export default routes;
