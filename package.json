@@ -1,0 +1,22 @@
+{
+  "name": "appointment-registration-notification",
+  "version": "1.0.0",
+  "description": "Appointment registration and notification system built with KeshavSoft json-api-builder and json-to-dom",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "generate": "node scripts/generate-api.js",
+    "start": "node scripts/generate-api.js --if-missing && node server/index.js",
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.19",
+    "@keshavsoft/json-to-dom": "^43.1.1",
+    "hono": "^4.13.24",
+    "json-api-builder-create-endpoints": "^1.7.1",
+    "ws": "^8.23.2"
+  }
+}

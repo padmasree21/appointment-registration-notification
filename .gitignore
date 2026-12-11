@@ -1,0 +1,5 @@
+node_modules/
+# Runtime data (created from input/data on first start)
+generated/data/
+*.log
+.DS_Store
