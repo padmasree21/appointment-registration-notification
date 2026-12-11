@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Registration &amp; Doctor Desk</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <!-- KeshavSoft browser libraries, served from node_modules by the server (/vendor/...) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "@keshavsoft/json-to-dom": "/vendor/@keshavsoft/json-to-dom/src/index.js",
+            "@keshavsoft/json-to-tag": "/vendor/@keshavsoft/json-to-tag/src/index.js",
+            "spec-to-dom": "/vendor/spec-to-dom/src/index.js",
+            "json-traversal": "/vendor/json-traversal/index.js"
+        }
+    }
+    </script>
+    <script type="module" src="/js/desk.js"></script>
+</head>
+<body class="desk">
+    <header class="topbar">
+        <div class="brand"><span class="logo">+</span> City Clinic <span class="sub">Registration &amp; Doctor Desk</span></div>
+        <div class="topbar-right">
+            <span id="live" class="live off">Connecting…</span>
+            <a class="btn btn-ghost" href="/display" target="_blank" rel="noopener">Open display screen ↗</a>
+        </div>
+    </header>
+
+    <main class="layout">
+        <aside class="card">
+            <h1 class="card-title">Register patient</h1>
+            <div id="register"></div>
+        </aside>
+
+        <section class="main-col">
+            <div class="card" id="now-serving"></div>
+            <div class="card">
+                <div class="list-head">
+                    <h2 class="card-title">Appointments</h2>
+                    <input id="search" type="search" placeholder="Search number, name or mobile" aria-label="Search appointments">
+                </div>
+                <div id="stats"></div>
+                <div id="table" class="table-wrap"><p class="muted">Loading…</p></div>
+            </div>
+        </section>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
