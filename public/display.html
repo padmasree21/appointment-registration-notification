@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Display - Now Calling</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <!-- KeshavSoft browser libraries, served from node_modules by the server (/vendor/...) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "@keshavsoft/json-to-dom": "/vendor/@keshavsoft/json-to-dom/src/index.js",
+            "@keshavsoft/json-to-tag": "/vendor/@keshavsoft/json-to-tag/src/index.js",
+            "spec-to-dom": "/vendor/spec-to-dom/src/index.js",
+            "json-traversal": "/vendor/json-traversal/index.js"
+        }
+    }
+    </script>
+    <script type="module" src="/js/display.js"></script>
+</head>
+<body class="display">
+    <header class="d-top">
+        <div class="brand"><span class="logo">+</span> City Clinic</div>
+        <div class="d-top-right">
+            <div id="counts"></div>
+            <span id="clock" class="d-clock"></span>
+            <span id="live" class="live off">Connecting…</span>
+            <button id="sound" type="button" class="btn btn-sound">🔕 Enable sound</button>
+        </div>
+    </header>
+    <main class="d-layout">
+        <div id="current"></div>
+        <div id="side"></div>
+    </main>
+</body>
+</html>
