@@ -1,5 +1,8 @@
 # Appointment Registration & Notification System
 
+**Live demo:** https://appointment-registration-notification.onrender.com · Display screen: https://appointment-registration-notification.onrender.com/display
+(Hosted on Render's free plan: the first load can take about 50 seconds while the server wakes up.)
+
 A small clinic queue system with two interfaces:
 
 - **Registration / Doctor desk** (`/`): register a patient (name + mobile), get an appointment number, see all appointments, call a patient, and change the status (Waiting → Called → Completed).
