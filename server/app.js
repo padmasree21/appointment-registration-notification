@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { Hono } from 'hono'
 import { serveStatic } from '@hono/node-server/serve-static'
 import appointmentRoutes from '../generated/api/v1/appointments/end-points.js'
-import { STATUSES, validateRegistration, nextAppointmentNo, nextWaiting, displayState, dayKey } from './queue.js'
+import { STATUSES, validateRegistration, nextAppointmentNo, nextWaiting, displayState, waitEstimates, dayKey } from './queue.js'
 import { broadcast, clientCount } from './events.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -22,7 +22,7 @@ const countersFile = path.join(root, 'generated', 'data', 'counters.json')
 const rel = (p) => path.relative(process.cwd(), path.join(root, p)) || '.'
 
 // Browser modules the pages may load from node_modules (served under /vendor/)
-const VENDOR_PACKAGES = ['@keshavsoft/json-to-dom/', '@keshavsoft/json-to-tag/', 'spec-to-dom/', 'json-traversal/', 'json-to-tag-validate/', 'spec-repo/']
+const VENDOR_PACKAGES = ['@keshavsoft/json-to-dom/', '@keshavsoft/json-to-tag/', 'spec-to-dom/', 'json-traversal/', 'json-to-tag-validate/', 'spec-repo/', 'dom-primitive-bindings/']
 
 export function createApp() {
     const app = new Hono()
@@ -125,7 +125,9 @@ export function createApp() {
                     callCount: 0,
                 })
                 await fs.writeFile(countersFile, JSON.stringify({ ...counters, [dayKey(now)]: sequence }, null, 2) + '\n')
-                return created
+                // Estimate is computed, not stored: it changes as the queue moves
+                const estimate = waitEstimates([...rows, created])[created.id]
+                return { ...created, ahead: estimate.ahead, estimatedWaitMinutes: estimate.minutes }
             })
             broadcast('registered', created)
             return c.json(created, 201)

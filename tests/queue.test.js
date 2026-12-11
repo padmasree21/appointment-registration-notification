@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextAppointmentNo, validateRegistration, currentAppointment, nextWaiting, displayState, dayKey } from '../server/queue.js'
+import { nextAppointmentNo, validateRegistration, currentAppointment, nextWaiting, displayState, dayKey, averageConsultMinutes, waitEstimates, DEFAULT_CONSULT_MINUTES } from '../server/queue.js'
 
 const day = new Date(2026, 11, 12, 10, 0)
 
@@ -49,4 +49,29 @@ test('current = most recently called; next = earliest waiting', () => {
     const s = displayState(rows)
     assert.deepEqual(s.upNext.map((r) => r.id), [4, 3])
     assert.deepEqual(s.counts, { Waiting: 2, Called: 2, Completed: 0 })
+})
+
+test('typical consultation = median of recent visits, default before any data', () => {
+    assert.equal(averageConsultMinutes([]), DEFAULT_CONSULT_MINUTES)
+    const visit = (id, startMin, lengthMin) => ({
+        id, status: 'Completed',
+        calledAt: new Date(Date.UTC(2026, 11, 12, 10, startMin)).toISOString(),
+        completedAt: new Date(Date.UTC(2026, 11, 12, 10, startMin + lengthMin)).toISOString(),
+    })
+    // 6, 10, 12 -> median 10; the 90-minute visit is an outlier but still counts (<= 2h)
+    assert.equal(averageConsultMinutes([visit(1, 0, 6), visit(2, 10, 10), visit(3, 25, 12)]), 10)
+    assert.equal(averageConsultMinutes([visit(1, 0, 6), visit(2, 10, 10), visit(3, 25, 90)]), 10, 'median ignores one long visit')
+    assert.equal(averageConsultMinutes([visit(1, 0, 0)]), DEFAULT_CONSULT_MINUTES, 'a 0-minute visit is ignored')
+})
+
+test('wait estimates count the patient with the doctor and everyone ahead', () => {
+    const rows = [
+        { id: 'c', status: 'Called', calledAt: '2026-12-12T10:00:00Z', registeredAt: '2026-12-12T09:00:00Z' },
+        { id: 'w2', status: 'Waiting', registeredAt: '2026-12-12T09:05:00Z' },
+        { id: 'w1', status: 'Waiting', registeredAt: '2026-12-12T09:02:00Z' },
+    ]
+    const est = waitEstimates(rows)
+    assert.deepEqual(est.w1, { ahead: 1, minutes: DEFAULT_CONSULT_MINUTES })
+    assert.deepEqual(est.w2, { ahead: 2, minutes: 2 * DEFAULT_CONSULT_MINUTES })
+    assert.deepEqual(waitEstimates([{ id: 'x', status: 'Waiting', registeredAt: '2026-12-12T09:00:00Z' }]).x, { ahead: 0, minutes: 0 })
 })

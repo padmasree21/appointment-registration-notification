@@ -6,7 +6,7 @@
  *  - after a browser refresh it reloads the current state from the server
  *  - any number of display screens can be open at once
  */
-import { render, el, api, time, statusClass, connectLive } from './shared.js'
+import { render, el, api, time, statusClass, connectLive, bindFromJson, waitText } from './shared.js'
 
 let lastCallKey = null // id + calledAt of the call we last announced
 let soundOn = false
@@ -65,7 +65,7 @@ function listCard(title, rows, emptyText, withStatus) {
                         tagName: 'li', children: [
                             el('strong', 'd-list-no', r.appointmentNo),
                             el('span', 'd-list-name', r.name),
-                            withStatus ? el('span', statusClass(r.status), r.status) : el('span', 'muted', time(r.registeredAt)),
+                            withStatus ? el('span', statusClass(r.status), r.status) : el('span', 'd-wait', waitText(r.estimatedWaitMinutes)),
                         ],
                     })),
                 }
@@ -103,6 +103,7 @@ function renderState(s) {
     render('side', {
         tagName: 'div', classList: 'd-side', children: [
             listCard('Up next', s.upNext, 'No one waiting', false),
+            el('p', 'd-footnote', `Waiting times are estimates based on today’s typical consultation (${s.avgConsultMinutes} min).`),
             listCard('Recently completed', s.recent, 'Nothing yet', true),
         ],
     })
@@ -134,8 +135,10 @@ async function refresh() {
 // ---------- controls ----------
 
 const soundBtn = document.getElementById('sound')
-soundBtn.addEventListener('click', () => {
-    // Browsers only allow audio after a user gesture, so sound is opt-in per screen
+
+// Browsers only allow audio after a user gesture, so sound is opt-in per screen.
+// Wired through display.bindings.json (KeshavSoft dom-primitive-bindings).
+function toggleSound() {
     soundOn = !soundOn
     if (soundOn) {
         chime()
@@ -145,7 +148,9 @@ soundBtn.addEventListener('click', () => {
     }
     soundBtn.textContent = soundOn ? '🔔 Sound on' : '🔕 Enable sound'
     soundBtn.classList.toggle('on', soundOn)
-})
+    soundBtn.classList.remove('pulse')
+}
+await bindFromJson('app', '/js/display.bindings.json', { toggleSound })
 // Remind the operator to re-enable sound after a refresh
 try {
     if (localStorage.getItem('display-sound') === 'on') soundBtn.classList.add('pulse')

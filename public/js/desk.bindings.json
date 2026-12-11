@@ -1,0 +1,10 @@
+[
+    { "event": "submit", "selector": "#register-form", "action": "register" },
+    { "event": "click", "selector": "[data-action=filter]", "action": "filter" },
+    { "event": "click", "selector": "[data-action=call-next]", "action": "callNext" },
+    { "event": "click", "selector": "[data-action=call]", "action": "call" },
+    { "event": "click", "selector": "[data-action=complete]", "action": "complete" },
+    { "event": "click", "selector": "[data-action=delete]", "action": "remove" },
+    { "event": "change", "selector": "select[data-action=status]", "action": "changeStatus" },
+    { "event": "input", "selector": "#search", "action": "search" }
+]

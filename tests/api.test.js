@@ -42,6 +42,8 @@ test('register creates a Waiting appointment with a number, saved in the JSON fi
     assert.equal(status, 201)
     assert.equal(body.appointmentNo, 'A-001')
     assert.equal(body.status, 'Waiting')
+    assert.equal(body.ahead, 0)
+    assert.equal(body.estimatedWaitMinutes, 0)
     const onDisk = JSON.parse(fs.readFileSync(dataFile, 'utf8'))
     assert.equal(onDisk.length, 1)
     assert.equal(onDisk[0].name, 'Diya Rao')
@@ -77,6 +79,7 @@ test('calling: only one appointment is Called; the previous one is Completed', a
     const display = (await req('GET', '/api/v1/queue/display')).body
     assert.equal(display.current.appointmentNo, 'A-003')
     assert.deepEqual(display.upNext.map((r) => r.appointmentNo), ['A-002', 'A-004'])
+    assert.deepEqual(display.upNext.map((r) => r.estimatedWaitMinutes), [display.avgConsultMinutes, 2 * display.avgConsultMinutes])
 })
 
 test('status updates go through the generated CRUD route and are validated', async () => {

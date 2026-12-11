@@ -15,6 +15,7 @@
   "dependencies": {
     "@hono/node-server": "^1.19.19",
     "@keshavsoft/json-to-dom": "^43.1.1",
+    "dom-primitive-bindings": "^1.9.1",
     "hono": "^4.13.24",
     "json-api-builder-create-endpoints": "^1.7.1",
     "ws": "^8.23.2"

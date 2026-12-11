@@ -62,12 +62,58 @@ export function nextWaiting(rows) {
         .sort((a, b) => String(a.registeredAt).localeCompare(String(b.registeredAt)))[0] ?? null
 }
 
+// Used until a few consultations have finished today (an assumption, not data)
+export const DEFAULT_CONSULT_MINUTES = 8
+
+/**
+ * Typical consultation length in minutes: the median of the last 10
+ * finished consultations (calledAt -> completedAt). The median ignores one
+ * unusually long or short visit. Durations under 30s or over 2h are treated
+ * as mistakes (e.g. "Done" clicked twice, or left open over lunch).
+ */
+export function averageConsultMinutes(rows) {
+    const minutes = rows
+        .filter((r) => r.status === 'Completed' && r.calledAt && r.completedAt)
+        .sort((a, b) => String(b.completedAt).localeCompare(String(a.completedAt)))
+        .map((r) => (new Date(r.completedAt) - new Date(r.calledAt)) / 60000)
+        .filter((m) => m >= 0.5 && m <= 120)
+        .slice(0, 10)
+        .sort((a, b) => a - b)
+    if (minutes.length === 0) return DEFAULT_CONSULT_MINUTES
+    const mid = Math.floor(minutes.length / 2)
+    const median = minutes.length % 2 ? minutes[mid] : (minutes[mid - 1] + minutes[mid]) / 2
+    return Math.max(1, Math.round(median))
+}
+
+/**
+ * Estimated wait for every waiting appointment, by queue position:
+ * (people ahead, counting the patient with the doctor now) x typical length.
+ * Returns { [id]: { ahead, minutes } }.
+ */
+export function waitEstimates(rows) {
+    const avg = averageConsultMinutes(rows)
+    const withDoctor = currentAppointment(rows) ? 1 : 0
+    const waiting = rows
+        .filter((r) => r.status === 'Waiting')
+        .sort((a, b) => String(a.registeredAt).localeCompare(String(b.registeredAt)))
+    return Object.fromEntries(waiting.map((r, i) => {
+        const ahead = i + withDoctor
+        return [r.id, { ahead, minutes: ahead * avg }]
+    }))
+}
+
 /** Everything the display screen needs in one object. */
 export function displayState(rows) {
     const byRegistration = [...rows].sort((a, b) => String(a.registeredAt).localeCompare(String(b.registeredAt)))
+    const estimates = waitEstimates(rows)
     return {
         current: currentAppointment(rows),
-        upNext: byRegistration.filter((r) => r.status === 'Waiting').slice(0, 4),
+        upNext: byRegistration
+            .filter((r) => r.status === 'Waiting')
+            .slice(0, 4)
+            .map((r) => ({ ...r, estimatedWaitMinutes: estimates[r.id].minutes })),
+        estimates,
+        avgConsultMinutes: averageConsultMinutes(rows),
         recent: rows
             .filter((r) => r.status === 'Completed' && r.calledAt)
             .sort((a, b) => String(b.calledAt).localeCompare(String(a.calledAt)))

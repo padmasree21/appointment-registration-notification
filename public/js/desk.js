@@ -5,9 +5,9 @@
  *  - call / call next                   -> POST /api/v1/queue/:id/call, /call-next
  *  - change status / delete             -> PUT / DELETE /api/v1/appointments/:id (generated)
  */
-import { render, el, api, time, statusClass, connectLive } from './shared.js'
+import { render, el, api, time, statusClass, connectLive, bindFromJson, waitText } from './shared.js'
 
-const state = { rows: [], filter: 'All', search: '' }
+const state = { rows: [], estimates: {}, avgConsultMinutes: null, filter: 'All', search: '' }
 const FILTERS = ['All', 'Waiting', 'Called', 'Completed']
 
 // ---------- registration form (rendered from a JSON spec) ----------
@@ -61,6 +61,9 @@ async function onRegister(e) {
                 el('span', 'ticket-label', 'Appointment number'),
                 el('strong', 'ticket-no', created.appointmentNo),
                 el('span', 'ticket-name', `${created.name} · ${created.mobile}`),
+                el('span', 'ticket-wait', created.ahead === 0
+                    ? 'Next in line'
+                    : `${created.ahead} ahead · estimated wait ${waitText(created.estimatedWaitMinutes)}`),
             ],
         })
         form.reset()
@@ -90,6 +93,9 @@ function renderNowServing() {
                     current
                         ? { tagName: 'div', classList: 'now-main', children: [el('strong', 'now-no', current.appointmentNo), el('span', 'now-name', current.name)] }
                         : el('p', 'muted', 'No one has been called yet'),
+                    state.avgConsultMinutes
+                        ? el('small', 'muted', `Typical consultation today: ${state.avgConsultMinutes} min`)
+                        : el('span', ''),
                 ],
             },
             el('button', 'btn btn-call', waiting ? `Call next (${waiting} waiting)` : 'No one waiting', {
@@ -148,7 +154,14 @@ function renderTable() {
                     tagName: 'tr', classList: r.status === 'Called' ? 'row-called' : '', children: [
                         { tagName: 'td', children: [el('strong', 'no', r.appointmentNo)] },
                         { tagName: 'td', children: [el('div', 'name', r.name), el('small', 'muted', r.mobile)] },
-                        { tagName: 'td', children: [el('span', '', time(r.registeredAt)), r.calledAt ? el('small', 'muted block', `called ${time(r.calledAt)}`) : el('span', '')] },
+                        { tagName: 'td', children: [
+                            el('span', '', time(r.registeredAt)),
+                            r.calledAt
+                                ? el('small', 'muted block', `called ${time(r.calledAt)}`)
+                                : state.estimates[r.id]
+                                    ? el('small', 'wait block', `wait ${waitText(state.estimates[r.id].minutes)}`)
+                                    : el('span', ''),
+                        ] },
                         { tagName: 'td', children: [statusSelect(r)] },
                         {
                             tagName: 'td', children: [{ tagName: 'div', classList: 'actions', children: [
@@ -177,14 +190,20 @@ function renderAll() {
 
 async function loadRows() {
     try {
-        state.rows = await api('/api/v1/appointments')
+        // List comes from the generated CRUD route; estimates from the queue route
+        const [rows, queue] = await Promise.all([api('/api/v1/appointments'), api('/api/v1/queue/display')])
+        state.rows = rows
+        state.estimates = queue.estimates
+        state.avgConsultMinutes = queue.avgConsultMinutes
         renderAll()
     } catch (err) {
         render('table', el('p', 'error', `Could not load appointments: ${err.message}`))
     }
 }
 
-// ---------- actions (one delegated listener) ----------
+// ---------- actions ----------
+// Which DOM event runs which action is declared in desk.bindings.json and
+// wired by KeshavSoft dom-primitive-bindings. Each action gets (event, element).
 
 function toast(message, tone = 'ok') {
     const host = document.getElementById('toast')
@@ -194,59 +213,69 @@ function toast(message, tone = 'ok') {
     toast.timer = setTimeout(() => (host.className = 'toast'), 2600)
 }
 
-async function run(action, fn) {
+/** Run a server call, show any error, then reload the list. */
+async function run(fn) {
     try {
         await fn()
-        await loadRows()
     } catch (err) {
         toast(err.message, 'bad')
-        await loadRows()
     }
+    await loadRows()
 }
 
-document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-action]')
-    if (!btn || btn.tagName === 'SELECT') return
-    const { action, id } = btn.dataset
-    const row = state.rows.find((r) => String(r.id) === id)
+const rowFor = (element) => state.rows.find((r) => String(r.id) === element.dataset.id)
 
-    if (action === 'filter') {
-        state.filter = btn.dataset.filter
+const actions = {
+    register: (event) => onRegister(event),
+
+    filter: (event, button) => {
+        state.filter = button.dataset.filter
         renderAll()
-    } else if (action === 'call-next') {
-        run(action, async () => toast(`Calling ${(await api('/api/v1/queue/call-next', { method: 'POST' })).appointmentNo}`))
-    } else if (action === 'call') {
-        run(action, async () => toast(`Calling ${(await api(`/api/v1/queue/${id}/call`, { method: 'POST' })).appointmentNo}`))
-    } else if (action === 'complete') {
-        run(action, () => api(`/api/v1/appointments/${id}`, { method: 'PUT', body: { status: 'Completed', completedAt: new Date().toISOString() } }))
-    } else if (action === 'delete' && row && confirm(`Delete ${row.appointmentNo} (${row.name})?`)) {
-        run(action, () => api(`/api/v1/appointments/${id}`, { method: 'DELETE' }))
-    }
-})
+    },
 
-document.addEventListener('change', (e) => {
-    const select = e.target.closest('select[data-action=status]')
-    if (!select) return
-    const id = select.dataset.id
-    const status = select.value
-    run('status', () =>
-        status === 'Called'
-            ? api(`/api/v1/queue/${id}/call`, { method: 'POST' })
+    search: (event, input) => {
+        state.search = input.value
+        renderTable()
+    },
+
+    callNext: () => run(async () => {
+        const called = await api('/api/v1/queue/call-next', { method: 'POST' })
+        toast(`Calling ${called.appointmentNo}`)
+    }),
+
+    call: (event, button) => run(async () => {
+        const called = await api(`/api/v1/queue/${button.dataset.id}/call`, { method: 'POST' })
+        toast(`Calling ${called.appointmentNo}`)
+    }),
+
+    complete: (event, button) => run(() => api(`/api/v1/appointments/${button.dataset.id}`, {
+        method: 'PUT',
+        body: { status: 'Completed', completedAt: new Date().toISOString() },
+    })),
+
+    remove: (event, button) => {
+        const row = rowFor(button)
+        if (row && confirm(`Delete ${row.appointmentNo} (${row.name})?`)) {
+            run(() => api(`/api/v1/appointments/${row.id}`, { method: 'DELETE' }))
+        }
+    },
+
+    changeStatus: (event, select) => {
+        const { id } = select.dataset
+        const status = select.value
+        run(() => status === 'Called'
+            ? api(`/api/v1/queue/${id}/call`, { method: 'POST' }) // calling has its own rules
             : api(`/api/v1/appointments/${id}`, {
                 method: 'PUT',
                 body: status === 'Completed' ? { status, completedAt: new Date().toISOString() } : { status, completedAt: null },
-            })
-    )
-})
+            }))
+    },
+}
 
 // ---------- start ----------
 
 render('register', formSpec)
-document.getElementById('register-form').addEventListener('submit', onRegister)
-document.getElementById('search').addEventListener('input', (e) => {
-    state.search = e.target.value
-    renderTable()
-})
+await bindFromJson('app', '/js/desk.bindings.json', actions)
 
 connectLive({
     onChange: () => loadRows(),
